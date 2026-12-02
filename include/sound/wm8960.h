@@ -33,6 +33,14 @@ struct wm8960_data {
 	 * gpio_cfg[1]: {GPIOPOL:GPIOSEL[2:0]} of R48 (Additional Control 4).
 	 */
 	u32 gpio_cfg[2];
+
+	/*
+	 * Frequency in Hz of a fixed oscillator wired to MCLK (0 = unset).
+	 * Used when the codec is a clock consumer and the machine driver
+	 * never calls set_sysclk()/set_pll(): the codec then derives
+	 * SYSCLK from this input via its PLL in auto mode.
+	 */
+	u32 mclk_freq;
 };
 
 #endif
