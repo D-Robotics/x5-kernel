@@ -747,6 +747,23 @@ static int wm8960_configure_clocking(struct snd_soc_component *component)
 	int ret;
 
 	/*
+	 * No sysclk from the machine driver. If DT names the fixed
+	 * oscillator feeding MCLK, derive SYSCLK from it through the PLL in
+	 * auto mode instead of leaving the clock tree at reset defaults,
+	 * which would run the ADC/DAC at a rate unrelated to LRCLK. Works
+	 * for both master and slave mode. Skip until hw_params() has
+	 * supplied lrclk.
+	 */
+	if (!wm8960->sysclk && wm8960->pdata.mclk_freq && wm8960->lrclk) {
+		wm8960->freq_in = wm8960->pdata.mclk_freq;
+		wm8960->sysclk = wm8960->pdata.mclk_freq;
+		wm8960->clk_id = WM8960_SYSCLK_AUTO;
+		dev_dbg(component->dev,
+			"auto clocking from %u Hz MCLK\n",
+			wm8960->pdata.mclk_freq);
+	}
+
+	/*
 	 * For Slave mode clocking should still be configured,
 	 * so this if statement should be removed, but some platform
 	 * may not work if the sysclk is not configured, to avoid such
@@ -809,6 +826,11 @@ configure_clock:
 
 	/* configure bit clock */
 	snd_soc_component_update_bits(component, WM8960_CLOCK2, 0xf, k);
+
+	dev_dbg(component->dev,
+		"clocking: in %d Hz out %d Hz lrclk %d bclk %d sysclkdiv %d dacdiv %d bclkdiv %d\n",
+		freq_in, freq_out, wm8960->lrclk, wm8960->bclk,
+		sysclk_divs[i], dac_divs[j], bclk_divs[k]);
 
 	return 0;
 }
@@ -1408,6 +1430,8 @@ static void wm8960_set_pdata_from_of(struct i2c_client *i2c,
 
 	of_property_read_u32_array(np, "wlf,hp-cfg", pdata->hp_cfg,
 				   ARRAY_SIZE(pdata->hp_cfg));
+
+	of_property_read_u32(np, "wlf,mclk-frequency", &pdata->mclk_freq);
 }
 
 static int wm8960_i2c_probe(struct i2c_client *i2c)
