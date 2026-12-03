@@ -33,7 +33,7 @@
 #include "../inv_mpu_iio.h"
 
 static const struct inv_hw_s hw_info[INV_NUM_PARTS] = {
-	[ICM43600] = {128, "icm43600"},
+	[ICM43600] = {128, "icm42607"},
 };
 
 #ifndef SUPPORT_ONLY_BASIC_FEATURES
@@ -1342,11 +1342,20 @@ static int inv_icm42607_input_drdy(struct inv_mpu_state *st)
 {
 	s16 raw[6];
 	u64 irq_ts;
-	int result;
+	int result, i;
 
 	result = inv_plat_read(st, REG_ACCEL_DATA_X0_UI, sizeof(raw), (u8 *)raw);
 	if (result)
 		return result;
+
+	/*
+	 * The chip returns sample registers big-endian. Convert once here so
+	 * every consumer below (sysfs in_*_raw, the IIO buffer and the input
+	 * event) sees the same value; mixing raw[0] with be16_to_cpu(raw[0])
+	 * made in_*_raw disagree with the input stream.
+	 */
+	for (i = 0; i < ARRAY_SIZE(raw); i++)
+		raw[i] = (s16)be16_to_cpu(raw[i]);
 
 	/* serve in_*_raw from the same sample */
 	st->last_raw_accel[0] = raw[0];
@@ -1372,9 +1381,7 @@ static int inv_icm42607_input_drdy(struct inv_mpu_state *st)
 
 	irq_ts = get_time_ns();
 	inv_icm42607_input_report(st, irq_ts,
-				  be16_to_cpu(raw[0]), be16_to_cpu(raw[1]),
-				  be16_to_cpu(raw[2]), be16_to_cpu(raw[3]),
-				  be16_to_cpu(raw[4]), be16_to_cpu(raw[5]));
+				  raw[0], raw[1], raw[2], raw[3], raw[4], raw[5]);
 	return 0;
 }
 
