@@ -1082,7 +1082,6 @@ static inline int rwnx_rx_sm_disconnect_ind(struct rwnx_hw *rwnx_hw,
 	struct rwnx_vif *rwnx_vif = rwnx_hw->vif_table[ind->vif_idx];
 	struct net_device *dev;
 #ifdef AICWF_RX_REORDER
-	struct reord_ctrl_info *reord_info, *tmp;
 	u8 *macaddr;
 	struct aicwf_rx_priv *rx_priv;
 #endif
@@ -1142,20 +1141,7 @@ static inline int rwnx_rx_sm_disconnect_ind(struct rwnx_hw *rwnx_hw,
 #endif
 	if ((rwnx_vif->wdev.iftype == NL80211_IFTYPE_STATION) || (rwnx_vif->wdev.iftype == NL80211_IFTYPE_P2P_CLIENT)) {
 		macaddr = (u8*)rwnx_vif->ndev->dev_addr;
-		printk("deinit:macaddr:%x,%x,%x,%x,%x,%x\r\n", macaddr[0], macaddr[1], macaddr[2], \
-							   macaddr[3], macaddr[4], macaddr[5]);
-
-		//spin_lock_bh(&rx_priv->stas_reord_lock);
-		list_for_each_entry_safe(reord_info, tmp, &rx_priv->stas_reord_list, list) {
-			macaddr = (u8*)rwnx_vif->ndev->dev_addr;
-			printk("reord_mac:%x,%x,%x,%x,%x,%x\r\n", reord_info->mac_addr[0], reord_info->mac_addr[1], reord_info->mac_addr[2], \
-								   reord_info->mac_addr[3], reord_info->mac_addr[4], reord_info->mac_addr[5]);
-			if (!memcmp(reord_info->mac_addr, macaddr, 6)) {
-				reord_deinit_sta(rx_priv, reord_info);
-				break;
-			}
-		}
-		//spin_unlock_bh(&rx_priv->stas_reord_lock);
+		reord_deinit_sta_by_mac(rx_priv, macaddr);
 	} else if ((rwnx_vif->wdev.iftype == NL80211_IFTYPE_AP) || (rwnx_vif->wdev.iftype == NL80211_IFTYPE_P2P_GO)) {
 		BUG();//should be not here: del_sta function
 	}

@@ -267,6 +267,7 @@ static inline void aicwf_sched_timeout(u32 millisec)
 int aicwf_bus_init(uint bus_hdrlen, struct device *dev);
 void aicwf_bus_deinit(struct device *dev);
 void aicwf_tx_deinit(struct aicwf_tx_priv *tx_priv);
+void aicwf_rx_stop(struct aicwf_rx_priv *rx_priv);
 void aicwf_rx_deinit(struct aicwf_rx_priv *rx_priv);
 struct aicwf_tx_priv *aicwf_tx_init(void *arg);
 struct aicwf_rx_priv *aicwf_rx_init(void *arg);

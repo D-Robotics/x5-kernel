@@ -1701,28 +1701,22 @@ int reord_flush_tid(struct aicwf_rx_priv *rx_priv, struct sk_buff *skb, u8 tid)
 }
 
 
-void reord_deinit_sta(struct aicwf_rx_priv *rx_priv, struct reord_ctrl_info *reord_info)
+/* Release one station's pending rx frames and timers (entry already detached). */
+static void reord_release_sta(struct aicwf_rx_priv *rx_priv,
+			      struct reord_ctrl_info *reord_info)
 {
 	u8 i = 0;
 	unsigned long flags;
 	struct reord_ctrl *preorder_ctrl = NULL;
-	int ret;
-
-	if (rx_priv == NULL) {
-		txrx_err("bad rx_priv!\n");
-		return;
-	}
 
 	for (i = 0; i < 8; i++) {
 		struct recv_msdu *req, *next;
 		preorder_ctrl = &reord_info->preorder_ctrl[i];
-		if(preorder_ctrl->enable){
-			preorder_ctrl->enable = false;
-			if (timer_pending(&preorder_ctrl->reord_timer)) {
-				ret = del_timer_sync(&preorder_ctrl->reord_timer);
-			}
-			cancel_work_sync(&preorder_ctrl->reord_timer_work);
-		}
+		/* cancel unconditionally: the worker itself may re-arm the timer */
+		preorder_ctrl->enable = false;
+		del_timer_sync(&preorder_ctrl->reord_timer);
+		cancel_work_sync(&preorder_ctrl->reord_timer_work);
+		del_timer_sync(&preorder_ctrl->reord_timer);
 		spin_lock_irqsave(&preorder_ctrl->reord_list_lock, flags);
 		list_for_each_entry_safe(req, next, &preorder_ctrl->reord_list, reord_pending_list) {
 			list_del_init(&req->reord_pending_list);
@@ -1737,10 +1731,52 @@ void reord_deinit_sta(struct aicwf_rx_priv *rx_priv, struct reord_ctrl_info *reo
 		spin_unlock_irqrestore(&preorder_ctrl->reord_list_lock, flags);
 
 	}
+}
+
+/* Detach the station from stas_reord_list under stas_reord_lock and release it. */
+void reord_deinit_sta_by_mac(struct aicwf_rx_priv *rx_priv, const u8 *mac_addr)
+{
+	struct reord_ctrl_info *reord_info, *tmp;
+
+	if (rx_priv == NULL || mac_addr == NULL)
+		return;
+
 	spin_lock_bh(&rx_priv->stas_reord_lock);
-	list_del(&reord_info->list);
+	list_for_each_entry_safe(reord_info, tmp, &rx_priv->stas_reord_list, list) {
+		if (memcmp(reord_info->mac_addr, mac_addr, ETH_ALEN))
+			continue;
+		list_del_init(&reord_info->list);
+		spin_unlock_bh(&rx_priv->stas_reord_lock);
+
+		reord_release_sta(rx_priv, reord_info);
+		kfree(reord_info);
+		return;
+	}
 	spin_unlock_bh(&rx_priv->stas_reord_lock);
-	kfree(reord_info);
+}
+
+/* Release every station's reorder context. */
+void reord_deinit_all_sta(struct aicwf_rx_priv *rx_priv)
+{
+	struct reord_ctrl_info *reord_info;
+
+	if (rx_priv == NULL)
+		return;
+
+	while (1) {
+		spin_lock_bh(&rx_priv->stas_reord_lock);
+		if (list_empty(&rx_priv->stas_reord_list)) {
+			spin_unlock_bh(&rx_priv->stas_reord_lock);
+			break;
+		}
+		reord_info = list_first_entry(&rx_priv->stas_reord_list,
+					      struct reord_ctrl_info, list);
+		list_del_init(&reord_info->list);
+		spin_unlock_bh(&rx_priv->stas_reord_lock);
+
+		reord_release_sta(rx_priv, reord_info);
+		kfree(reord_info);
+	}
 }
 
 int reord_single_frame_ind(struct aicwf_rx_priv *rx_priv, struct recv_msdu *prframe)
