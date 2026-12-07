@@ -879,6 +879,10 @@ static void aicwf_usb_disconnect(struct usb_interface *intf)
 	if (!usb_dev)
 		return;
 
+	/* stop the rx kthread before the rx state is released */
+	if (usb_dev->rx_priv)
+		aicwf_rx_stop(usb_dev->rx_priv);
+
 	aicwf_bus_deinit(usb_dev->dev);
 	aicwf_usb_deinit(usb_dev);
 	rwnx_cmd_mgr_deinit(&usb_dev->cmd_mgr);

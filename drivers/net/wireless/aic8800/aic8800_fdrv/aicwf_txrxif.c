@@ -599,43 +599,52 @@ static void aicwf_recvframe_queue_deinit(struct list_head *q)
 	}
 }
 
-void aicwf_rx_deinit(struct aicwf_rx_priv *rx_priv)
+/*
+ * Stop the rx kthreads. Must be called before rx_priv or the reorder state is
+ * released; safe to call more than once.
+ */
+void aicwf_rx_stop(struct aicwf_rx_priv *rx_priv)
 {
-#ifdef AICWF_RX_REORDER
-	struct reord_ctrl_info *reord_info, *tmp;
-
-	AICWFDBG(LOGINFO, "%s\n", __func__);
-
-	list_for_each_entry_safe(reord_info, tmp,
-		&rx_priv->stas_reord_list, list) {
-		reord_deinit_sta(rx_priv, reord_info);
-	}
-#endif
+	if (!rx_priv)
+		return;
 
 #ifdef AICWF_SDIO_SUPPORT
-	AICWFDBG(LOGINFO, "sdio rx thread\n");
-	if (rx_priv->sdiodev->bus_if->busrx_thread) {
+	if (rx_priv->sdiodev && rx_priv->sdiodev->bus_if &&
+	    rx_priv->sdiodev->bus_if->busrx_thread) {
+		AICWFDBG(LOGINFO, "sdio rx thread\n");
 		complete_all(&rx_priv->sdiodev->bus_if->busrx_trgg);
 		kthread_stop(rx_priv->sdiodev->bus_if->busrx_thread);
 		rx_priv->sdiodev->bus_if->busrx_thread = NULL;
 	}
 #ifdef CONFIG_OOB
-    if(rx_priv->sdiodev->oob_enable){
-        //new oob feature
-        if (rx_priv->sdiodev->bus_if->busirq_thread) {
-            complete_all(&rx_priv->sdiodev->bus_if->busirq_trgg);
-            kthread_stop(rx_priv->sdiodev->bus_if->busirq_thread);
-            rx_priv->sdiodev->bus_if->busirq_thread = NULL;
-        }
-    }
+	if (rx_priv->sdiodev && rx_priv->sdiodev->bus_if &&
+	    rx_priv->sdiodev->oob_enable &&
+	    rx_priv->sdiodev->bus_if->busirq_thread) {
+		complete_all(&rx_priv->sdiodev->bus_if->busirq_trgg);
+		kthread_stop(rx_priv->sdiodev->bus_if->busirq_thread);
+		rx_priv->sdiodev->bus_if->busirq_thread = NULL;
+	}
 #endif //CONFIG_OOB
 #endif
 #ifdef AICWF_USB_SUPPORT
-	if (rx_priv->usbdev->bus_if->busrx_thread) {
+	if (rx_priv->usbdev && rx_priv->usbdev->bus_if &&
+	    rx_priv->usbdev->bus_if->busrx_thread) {
 		complete_all(&rx_priv->usbdev->bus_if->busrx_trgg);
 		kthread_stop(rx_priv->usbdev->bus_if->busrx_thread);
 		rx_priv->usbdev->bus_if->busrx_thread = NULL;
 	}
+#endif
+}
+
+void aicwf_rx_deinit(struct aicwf_rx_priv *rx_priv)
+{
+	AICWFDBG(LOGINFO, "%s\n", __func__);
+
+	/* stop the rx threads first */
+	aicwf_rx_stop(rx_priv);
+
+#ifdef AICWF_RX_REORDER
+	reord_deinit_all_sta(rx_priv);
 #endif
 
 	#ifdef CONFIG_PREALLOC_RX_SKB
@@ -653,6 +662,16 @@ void aicwf_rx_deinit(struct aicwf_rx_priv *rx_priv)
 	#ifdef CONFIG_PREALLOC_RX_SKB
 	aicwf_prealloc_exit();
 	#endif
+
+	/* drop the bus layer reference */
+#ifdef AICWF_SDIO_SUPPORT
+	if (rx_priv->sdiodev)
+		rx_priv->sdiodev->rx_priv = NULL;
+#endif
+#ifdef AICWF_USB_SUPPORT
+	if (rx_priv->usbdev)
+		rx_priv->usbdev->rx_priv = NULL;
+#endif
 	kfree(rx_priv);
 
 	AICWFDBG(LOGINFO, "%s exit \n", __func__);

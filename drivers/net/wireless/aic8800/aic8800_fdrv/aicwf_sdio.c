@@ -3079,6 +3079,10 @@ void aicwf_sdio_release(struct aic_sdio_dev *sdiodev)
 #endif	
 		sdio_release_host(sdiodev->func);
 #endif
+	/* stop the rx kthread before the rx state it uses is torn down */
+	if (sdiodev->rx_priv)
+		aicwf_rx_stop(sdiodev->rx_priv);
+
 	if (sdiodev->dev)
 		aicwf_bus_deinit(sdiodev->dev);
 
