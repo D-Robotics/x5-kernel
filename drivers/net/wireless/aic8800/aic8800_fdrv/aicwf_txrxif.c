@@ -534,7 +534,12 @@ static struct recv_msdu *aicwf_rxframe_queue_init(struct list_head *q, int qsize
 	int i;
 	struct recv_msdu *req, *reqs;
 
-	reqs = vmalloc(qsize*sizeof(struct recv_msdu));
+	/*
+	 * Must be zeroed: STA rx path never initializes first/last_fwd_skb and
+	 * first/last_resend_skb before aicwf_pframe_free() walks them, so any
+	 * stale page content turns into a wild pointer dereference.
+	 */
+	reqs = vzalloc(qsize*sizeof(struct recv_msdu));
 	if (reqs == NULL)
 		return NULL;
 
