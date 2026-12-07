@@ -3048,7 +3048,7 @@ static int rwnx_cfg80211_del_station_compat(struct wiphy *wiphy,
 			rwnx_mu_group_sta_del(rwnx_hw, cur);
 #endif /* CONFIG_RWNX_BFMER */
 
-#ifdef CONFIG_DEBUG_FS_AIC
+#ifdef CONFIG_DEBUG_FS
 			rwnx_dbgfs_unregister_rc_stat(rwnx_hw, cur);
 #endif
 		}
@@ -3162,7 +3162,7 @@ void apm_staloss_work_process(struct work_struct *work)
 		rwnx_mu_group_sta_del(rwnx_hw, cur);
 #endif /* CONFIG_RWNX_BFMER */
 
-#ifdef CONFIG_DEBUG_FS_AIC
+#ifdef CONFIG_DEBUG_FS
 		rwnx_dbgfs_unregister_rc_stat(rwnx_hw, cur);
 #endif
 	}else {
