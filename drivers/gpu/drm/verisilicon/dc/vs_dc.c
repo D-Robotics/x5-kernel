@@ -233,10 +233,18 @@ static void dc_crtc_handle_vblank(struct vs_dc *dc, struct vs_crtc *vs_crtc, u32
 	struct dc_wb *dc_wb;
 	struct dc_plane *dc_plane;
 
+	if (!info || !crtc_state) {
+		WARN_ONCE(1, "dc: crtc without info or state in irq path\n");
+		return;
+	}
+
 	if (!((info->vblank_bit | info->underflow_bit) & irq_status))
 		return;
 
 	list_for_each_entry (dc_plane, &dc->plane_list, head) {
+		if (!dc_plane->vs_plane.info)
+			continue;
+
 		if (!(drm_plane_mask(&dc_plane->vs_plane.base) & crtc_state->plane_mask))
 			continue;
 
@@ -245,6 +253,9 @@ static void dc_crtc_handle_vblank(struct vs_dc *dc, struct vs_crtc *vs_crtc, u32
 	}
 
 	list_for_each_entry (dc_wb, &dc->wb_list, head) {
+		if (!dc_wb->vs_wb.info)
+			continue;
+
 		if (!(drm_connector_mask(&dc_wb->vs_wb.base.base) & crtc_state->connector_mask))
 			continue;
 
