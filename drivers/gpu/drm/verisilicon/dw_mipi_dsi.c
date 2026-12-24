@@ -114,11 +114,13 @@
 #define DSI_LP_HBP_EN			    BIT(12)
 /*
  * [X5-4518] LP entry/exit runs at the TX escape clock (lane byte clock / 5),
- * so the round trip overruns a short horizontal back porch, shifting the DPI
- * pixel FIFO by a byte and rotating the colour channels (red/blue swap).
- * LP during blanking is only a power optimisation, so leave LP_HBP_EN off.
+ * so the round trip overruns a short horizontal porch, shifting the DPI
+ * pixel FIFO by bytes and rotating the colour channels. Both HBP and HFP can
+ * be short (e.g. Waveshare 3.4-inch HFP is 32 pixels), so leave LP during
+ * horizontal blanking off; it is only a power optimisation.
  */
-#define ENABLE_LOW_POWER		    ((0x3f << 8) & ~DSI_LP_HBP_EN)
+#define ENABLE_LOW_POWER \
+	((0x3f << 8) & ~(DSI_LP_HBP_EN | DSI_LP_HFP_EN))
 #define ENABLE_LOW_POWER_MASK		    (0x3f << 8)
 #define VID_MODE_TYPE_NON_BURST_SYNC_PULSES 0x0
 #define VID_MODE_TYPE_NON_BURST_SYNC_EVENTS 0x1
