@@ -826,8 +826,16 @@ static bool bridge_mode_fixup(struct drm_bridge *bridge, const struct drm_displa
 	phy_mipi_dphy_get_default_config(adjusted_mode->clock * 1000, bpp, primary->dsi.lanes,
 					 &dphy_cfg);
 
-	dphy_cfg.hs_clk_rate =
-		dphy_cfg.hs_clk_rate * DPHY_CLK_MARGIN_NUM / DPHY_CLK_MARGIN_DEN;
+	/*
+	 * Non-burst video mode requires the link byte rate to match the DPI
+	 * pixel byte rate; a faster link shifts every line (colour rotation /
+	 * horizontal wrapping).  Only burst mode is designed for a link rate
+	 * above the pixel rate.
+	 */
+	if (primary->dsi.mode_flags & MIPI_DSI_MODE_VIDEO_BURST) {
+		dphy_cfg.hs_clk_rate =
+			dphy_cfg.hs_clk_rate * DPHY_CLK_MARGIN_NUM / DPHY_CLK_MARGIN_DEN;
+	}
 	ret = phy_validate(primary->dsi.dphy, PHY_MODE_MIPI_DPHY, 0,
 			   (union phy_configure_opts *)&dphy_cfg);
 	if (primary->dsi.dphy && ret)
