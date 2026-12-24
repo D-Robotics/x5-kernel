@@ -156,37 +156,13 @@
 	fixed-emmc-driver-type = <2>;
 };
 
-&mipi_dsi0 {
-	ports {
-		port@1 {
-			reg = <1>;
-			mipi_dsi_out: endpoint {
-				remote-endpoint = <&panel_in>;
-			};
-		};
-	};
-
-	dsi_panel0@0 {
-		compatible = "wh-cm480";
-		reg = <0>;
-
-		port {
-			panel_in: endpoint {
-				remote-endpoint = <&mipi_dsi_out>;
-			};
-		};
-	};
-};
-
-/* WH-CM480 I2C backlight controller (hobot_bl_controller) */
+/* DSI panel and backlight are selected by the config.txt overlay
+ * (dtoverlay=dsi-*), same as the RDK X5 base (x5-rdk.dtsi). */
 &i2c3 {
-	pinctrl-names = "default";
+	pinctrl-names = "default", "recovery";
 	pinctrl-0 = <&pinctrl_i2c3>;
+	pinctrl-1 = <&lsio_gpio1_13 &lsio_gpio1_14>;
+	scl-gpios = <&ls_gpio1_porta 13 GPIO_ACTIVE_HIGH>;
+	sda-gpios = <&ls_gpio1_porta 14 GPIO_ACTIVE_HIGH>;
 	status = "okay";
-
-	hb_bl@45 {
-		compatible = "hobot_bl_controller";
-		reg = <0x45>;
-		status = "okay";
-	};
 };
