@@ -120,6 +120,8 @@
  * panel (4.3-inch, HFP 90 px) flicker between colour and monochrome. Disable
  * LP_HFP only when the front porch is too short to fit the LP round trip,
  * e.g. the Waveshare 3.4-inch panel (HFP 32 px at 50 MHz, 640 ns).
+ * DT properties d-robotics,dsi-lp-hbp-en and d-robotics,dsi-lp-hfp-en
+ * (0 = disable LP, 1 = enable LP) override each bit with highest priority.
  */
 #define ENABLE_LOW_POWER			((0x3f << 8) & ~DSI_LP_HBP_EN)
 #define DSI_LP_HFP_MIN_NS			1500
@@ -262,6 +264,8 @@ struct dw_mipi_dsi {
 	unsigned long mode_flags;
 
 	unsigned int lane_link_rate; /* kHz */
+	int lp_hbp_override; /* -1: default policy, 0/1: DT override */
+	int lp_hfp_override;
 
 	const struct dw_mipi_dsi_funcs *funcs;
 	struct phy_configure_opts_mipi_dphy dphy_cfg;
@@ -324,8 +328,21 @@ static void dw_mipi_dsi_video_mode_config(struct dw_mipi_dsi *dsi,
 	val = ENABLE_LOW_POWER;
 	hfp_ns = (u64)(mode->hsync_start - mode->hdisplay) *
 		 USEC_PER_SEC / mode->clock;
-	if (hfp_ns >= DSI_LP_HFP_MIN_NS)
-		val |= DSI_LP_HFP_EN;
+	if (hfp_ns < DSI_LP_HFP_MIN_NS)
+		val &= ~DSI_LP_HFP_EN;
+
+	if (dsi->lp_hbp_override >= 0) {
+		if (dsi->lp_hbp_override)
+			val |= DSI_LP_HBP_EN;
+		else
+			val &= ~DSI_LP_HBP_EN;
+	}
+	if (dsi->lp_hfp_override >= 0) {
+		if (dsi->lp_hfp_override)
+			val |= DSI_LP_HFP_EN;
+		else
+			val &= ~DSI_LP_HFP_EN;
+	}
 
 	/* prefer burst mode */
 	if (dsi->mode_flags & MIPI_DSI_MODE_VIDEO_BURST)
@@ -1206,6 +1223,29 @@ static const struct of_device_id dw_mipi_dsi_dt_match[] = {
 };
 MODULE_DEVICE_TABLE(of, dw_mipi_dsi_dt_match);
 
+static void dw_mipi_dsi_parse_lp_overrides(struct dw_mipi_dsi *dsi)
+{
+	u32 val;
+
+	dsi->lp_hbp_override = -1;
+	dsi->lp_hfp_override = -1;
+
+	if (!of_property_read_u32(dsi->dev->of_node,
+				  "d-robotics,dsi-lp-hbp-en", &val)) {
+		if (val <= 1)
+			dsi->lp_hbp_override = val;
+		else
+			dev_warn(dsi->dev, "invalid d-robotics,dsi-lp-hbp-en: %u\n", val);
+	}
+	if (!of_property_read_u32(dsi->dev->of_node,
+				  "d-robotics,dsi-lp-hfp-en", &val)) {
+		if (val <= 1)
+			dsi->lp_hfp_override = val;
+		else
+			dev_warn(dsi->dev, "invalid d-robotics,dsi-lp-hfp-en: %u\n", val);
+	}
+}
+
 static int dsi_probe(struct platform_device *pdev)
 {
 	struct device *dev = &pdev->dev;
@@ -1218,6 +1258,8 @@ static int dsi_probe(struct platform_device *pdev)
 	dsi   = funcs->get_dsi(dev);
 	if (!dsi)
 		return -ENOMEM;
+
+	dw_mipi_dsi_parse_lp_overrides(dsi);
 
 	res	  = platform_get_resource(pdev, IORESOURCE_MEM, 0);
 	dsi->base = devm_ioremap_resource(dev, res);
