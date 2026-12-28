@@ -113,14 +113,16 @@
 #define DSI_LP_HFP_EN			    BIT(13)
 #define DSI_LP_HBP_EN			    BIT(12)
 /*
- * [X5-4518] LP entry/exit runs at the TX escape clock (lane byte clock / 5),
- * so the round trip overruns a short horizontal porch, shifting the DPI
- * pixel FIFO by bytes and rotating the colour channels. Both HBP and HFP can
- * be short (e.g. Waveshare 3.4-inch HFP is 32 pixels), so leave LP during
- * horizontal blanking off; it is only a power optimisation.
+ * [X5-4518] LP entry/exit runs at the TX escape clock (lane byte clock / 5).
+ * A short horizontal porch cannot fit the round trip, shifting the DPI pixel
+ * FIFO by bytes and rotating the colour channels, so leave LP_HBP off. LP_HFP
+ * must stay enabled for long front porches: disabling it makes the WH-CM480
+ * panel (4.3-inch, HFP 90 px) flicker between colour and monochrome. Disable
+ * LP_HFP only when the front porch is too short to fit the LP round trip,
+ * e.g. the Waveshare 3.4-inch panel (HFP 32 px at 50 MHz, 640 ns).
  */
-#define ENABLE_LOW_POWER \
-	((0x3f << 8) & ~(DSI_LP_HBP_EN | DSI_LP_HFP_EN))
+#define ENABLE_LOW_POWER			((0x3f << 8) & ~DSI_LP_HBP_EN)
+#define DSI_LP_HFP_MIN_NS			1500
 #define ENABLE_LOW_POWER_MASK		    (0x3f << 8)
 #define VID_MODE_TYPE_NON_BURST_SYNC_PULSES 0x0
 #define VID_MODE_TYPE_NON_BURST_SYNC_EVENTS 0x1
@@ -313,11 +315,17 @@ static inline u32 dw_read(struct dw_mipi_dsi *dsi, u32 reg)
 	return readl(dsi->base + reg);
 }
 
-static void dw_mipi_dsi_video_mode_config(struct dw_mipi_dsi *dsi)
+static void dw_mipi_dsi_video_mode_config(struct dw_mipi_dsi *dsi,
+					  const struct drm_display_mode *mode)
 {
+	u64 hfp_ns;
 	u32 val;
 
 	val = ENABLE_LOW_POWER;
+	hfp_ns = (u64)(mode->hsync_start - mode->hdisplay) *
+		 USEC_PER_SEC / mode->clock;
+	if (hfp_ns >= DSI_LP_HFP_MIN_NS)
+		val |= DSI_LP_HFP_EN;
 
 	/* prefer burst mode */
 	if (dsi->mode_flags & MIPI_DSI_MODE_VIDEO_BURST)
@@ -785,7 +793,7 @@ static void dw_mipi_dsi_mode_set(struct dw_mipi_dsi *dsi, const struct drm_displ
 
 	dw_mipi_dsi_dpi_config(dsi, mode);
 	dw_mipi_dsi_packet_handler_config(dsi);
-	dw_mipi_dsi_video_mode_config(dsi);
+	dw_mipi_dsi_video_mode_config(dsi, mode);
 	dw_mipi_dsi_video_packet_config(dsi, mode);
 	dw_mipi_dsi_command_mode_config(dsi, mode);
 	dw_mipi_dsi_timing_config(dsi, mode);
